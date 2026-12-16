@@ -15,6 +15,8 @@ from typing import Any, Deque, Dict, List, Optional
 
 import httpx
 
+from colony.genome_auth import genome_headers
+
 logger = logging.getLogger("ck.fitness")
 
 
@@ -128,6 +130,7 @@ class LiveFitnessLoop:
                 r = await client.post(
                     f"{self.bridge_url}/v1/genome/evolve",
                     json={"context": ctx},
+                    headers=genome_headers(),
                 )
                 if r.status_code < 400:
                     data = r.json()

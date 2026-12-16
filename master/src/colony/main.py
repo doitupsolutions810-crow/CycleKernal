@@ -27,6 +27,7 @@ from colony.attest import AttestationError, AttestationRegistry, AttestedRunner
 from colony.fitness_loop import LiveFitnessLoop
 from colony.evolution_pipelines import EvolutionPipelines
 from colony.consensus import ConsensusEngine, ConsensusProtocol
+from colony.genome_auth import genome_headers
 
 BRIDGE_URL = os.getenv("BRIDGE_URL", "http://cognitive-bridge:8090")
 CHAT_URL = os.getenv("CHAT_URL", "http://chat:8300")
@@ -250,7 +251,11 @@ async def decide_approval(body: ApprovalIn):
         try:
             import httpx
             async with httpx.AsyncClient(timeout=5.0) as client:
-                await client.post(f"{BRIDGE_URL}/v1/genome/evolve", json={"context": item.get("context") or {}})
+                await client.post(
+                    f"{BRIDGE_URL}/v1/genome/evolve",
+                    json={"context": item.get("context") or {}},
+                    headers=genome_headers(),
+                )
         except Exception:
             pass
     return item

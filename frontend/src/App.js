@@ -24,6 +24,8 @@ function App() {
   const [chatMessage, setChatMessage] = useState('');
   const [chatReply, setChatReply] = useState('');
   const [chatSending, setChatSending] = useState(false);
+  // Operator token for simulation control. Held in memory only: never persisted or logged.
+  const [operatorToken, setOperatorToken] = useState('');
 
   // Initialize socket connection
   useEffect(() => {
@@ -138,22 +140,29 @@ function App() {
 
   const startSimulation = () => {
     if (socket) {
-      socket.emit('start_simulation');
+      socket.emit('start_simulation', { token: operatorToken });
     }
   };
 
   const stopSimulation = () => {
     if (socket) {
-      socket.emit('stop_simulation');
+      socket.emit('stop_simulation', { token: operatorToken });
     }
   };
 
   const runCycles = async (cycles) => {
     try {
-      await axios.post(`${SIMULATION_URL}/simulate/${cycles}`);
+      await axios.post(`${SIMULATION_URL}/simulate/${cycles}`, null, {
+        headers: { Authorization: `Bearer ${operatorToken}` },
+      });
       addEvent({ type: 'info', message: `Ran ${cycles} simulation cycles`, timestamp: new Date() });
     } catch (error) {
-      console.error('Error running cycles:', error);
+      const denied = error.response?.status === 401 || error.response?.status === 503;
+      addEvent({
+        type: 'error',
+        message: denied ? 'Operator token required to run cycles' : `Could not run cycles (${error.response?.status || error.message})`,
+        timestamp: new Date(),
+      });
     }
   };
 
@@ -192,6 +201,14 @@ function App() {
       </header>
 
       <div className="controls">
+        <input
+          type="password"
+          autoComplete="off"
+          placeholder="Operator token"
+          aria-label="Operator token"
+          value={operatorToken}
+          onChange={(e) => setOperatorToken(e.target.value)}
+        />
         <button onClick={startSimulation} disabled={!connected}>▶️ Start Simulation</button>
         <button onClick={stopSimulation} disabled={!connected}>⏸️ Stop Simulation</button>
         <button onClick={() => runCycles(10)} disabled={!connected}>⏭️ Run 10 Cycles</button>

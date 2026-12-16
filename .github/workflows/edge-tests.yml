@@ -59,6 +59,11 @@ jobs:
           grep -q "key: CK_TERMINAL_SERVICE_TOKEN" k8s/cyclekernel.yaml
           grep -q "key: CK_TOOL_EXECUTION_TOKEN" k8s/cyclekernel.yaml
           grep -q "secretRef: {name: cyclekernel-secrets}" k8s/cyclekernel.yaml
+          for key in CK_SIM_OPERATOR_TOKEN CK_GENOME_TOKEN; do
+            grep -q "$key" k8s/apply-secrets.sh
+            grep -q "$key" k8s/secret-values.template.yaml
+            grep -q "key: $key" k8s/cyclekernel.yaml
+          done
       - name: Verify internal terminal service authorization
         run: docker compose exec -T chat python - < scripts/terminal_service_auth_test.py
       - name: Verify orchestrator rejects unauthorized pipeline runs

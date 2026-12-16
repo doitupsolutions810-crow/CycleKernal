@@ -16,7 +16,7 @@ for line in pathlib.Path(sys.argv[1]).read_text().splitlines():
         continue
     key, value = line.split('=', 1)
     values[key] = value
-required = ('MONGO_INITDB_ROOT_PASSWORD', 'GRAFANA_ADMIN_PASSWORD', 'CK_TOOL_APPROVAL_TOKEN', 'CK_TOOL_EXECUTION_TOKEN', 'CK_TERMINAL_SERVICE_TOKEN')
+required = ('MONGO_INITDB_ROOT_PASSWORD', 'GRAFANA_ADMIN_PASSWORD', 'CK_TOOL_APPROVAL_TOKEN', 'CK_TOOL_EXECUTION_TOKEN', 'CK_TERMINAL_SERVICE_TOKEN', 'CK_SIM_OPERATOR_TOKEN', 'CK_GENOME_TOKEN')
 missing = [key for key in required if not values.get(key)]
 if missing:
     raise SystemExit('Missing required secret keys: ' + ', '.join(missing))
@@ -35,6 +35,8 @@ secret = {
         'CK_TOOL_APPROVAL_TOKEN': base64.b64encode(values['CK_TOOL_APPROVAL_TOKEN'].encode()).decode(),
         'CK_TOOL_EXECUTION_TOKEN': base64.b64encode(values['CK_TOOL_EXECUTION_TOKEN'].encode()).decode(),
         'CK_TERMINAL_SERVICE_TOKEN': base64.b64encode(values['CK_TERMINAL_SERVICE_TOKEN'].encode()).decode(),
+        'CK_SIM_OPERATOR_TOKEN': base64.b64encode(values['CK_SIM_OPERATOR_TOKEN'].encode()).decode(),
+        'CK_GENOME_TOKEN': base64.b64encode(values['CK_GENOME_TOKEN'].encode()).decode(),
     },
 }
 print(json.dumps(secret))

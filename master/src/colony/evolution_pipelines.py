@@ -21,6 +21,8 @@ from dataclasses import asdict, dataclass, field
 from datetime import datetime
 from typing import Any, Callable, Dict, List, Optional
 
+from colony.genome_auth import genome_headers
+
 logger = logging.getLogger("ck.evo_pipeline")
 
 
@@ -124,6 +126,7 @@ class EvolutionPipelines:
                 r = await client.post(
                     f"{self.bridge_url}/v1/genome/evolve",
                     json={"context": context},
+                    headers=genome_headers(),
                 )
                 if r.status_code < 400:
                     return r.json()

@@ -1,5 +1,13 @@
 #!/usr/bin/env python3
-"""Bounded HTTP edge tests for the CycleKernel local Compose/Swarm front door."""
+"""Bounded HTTP edge tests for the CycleKernel local Compose/Swarm front door.
+
+Environment: CK_TOOL_EXECUTION_TOKEN, CK_TOOL_APPROVAL_TOKEN (required);
+CK_SIM_OPERATOR_TOKEN (enables the operator-side simulation checks);
+EDGE_SOAK_SECONDS / EDGE_SOAK_REQUESTS / EDGE_SOAK_WORKERS (load shape).
+
+terminal_execute is rate limited to 10 calls/min by design and this suite uses it, so
+wait about 60s between consecutive runs against the same deployment.
+"""
 from __future__ import annotations
 
 import concurrent.futures
@@ -117,6 +125,44 @@ status, _ = request(CHAT + "/v1/tools/approve", {
     "call_id": "nope", "approve": True,
 }, "POST", headers=operator)
 check("execution token cannot approve tools", status == 403, f"status={status}")
+
+# Simulation service trust boundary (through the public proxy).
+SIM = BASE + "/api/simulation"
+sim_token = os.environ.get("CK_SIM_OPERATOR_TOKEN", "")
+sim_op = {"Authorization": "Bearer " + sim_token}
+for path, body in (("/simulate/1", None), ("/chat/interact", {"user_id": "edge-anon", "message": "x"})):
+    status, _ = request(SIM + path, body or {}, "POST", authenticated=False)
+    check("unauthorized simulation " + path + " blocked", status == 401, f"status={status}")
+    status, _ = request(SIM + path, body or {}, "POST", headers={"Authorization": "Bearer wrong"}, authenticated=False)
+    check("wrong-token simulation " + path + " blocked", status == 401, f"status={status}")
+status, _ = request(SIM + "/replay", authenticated=False)
+check("unauthorized simulation replay blocked", status == 401, f"status={status}")
+status, _ = request(SIM + "/chat/context/edge-anon", authenticated=False)
+check("unauthorized simulation chat context blocked", status == 401, f"status={status}")
+status, state = request(SIM + "/state", authenticated=False)
+check("public simulation state redacted",
+      status == 200 and "user_" not in json.dumps(state) and state.get("audit_logs") == [],
+      f"status={status}")
+if sim_token:
+    probe = "edge-sim-" + uuid.uuid4().hex
+    status, a = request(SIM + "/chat/interact", {"user_id": probe, "message": "hello"}, "POST", headers=sim_op, authenticated=False)
+    check("operator simulation interact accepted", status == 200 and a.get("civ_id", "").startswith("user_"), f"status={status}")
+    status, b = request(SIM + "/chat/interact", {"user_id": probe[:-1] + "Z", "message": "hello"}, "POST", headers=sim_op, authenticated=False)
+    check("near-identical user ids stay isolated", status == 200 and a.get("civ_id") != b.get("civ_id"), f"status={status}")
+    status, _ = request(SIM + "/chat/interact", {"user_id": 5}, "POST", headers=sim_op, authenticated=False)
+    check("simulation interact rejects non-string user_id", status == 400, f"status={status}")
+    status, _ = request(SIM + "/chat/interact", {"user_id": "u", "message": "x" * 20001}, "POST", headers=sim_op, authenticated=False)
+    check("simulation interact rejects oversized message", status == 413, f"status={status}")
+    status, _ = request(SIM + "/simulate/501", {}, "POST", headers=sim_op, authenticated=False)
+    check("simulation cycle bound enforced", status == 400, f"status={status}")
+    status, _ = request(SIM + "/simulate/0", {}, "POST", headers=sim_op, authenticated=False)
+    check("simulation zero cycles rejected", status == 400, f"status={status}")
+    status, public = request(SIM + "/state", authenticated=False)
+    check("operator interactions not visible publicly", probe not in json.dumps(public) and "user_" not in json.dumps(public), "leak")
+    status, full = request(SIM + "/state", headers=sim_op, authenticated=False)
+    check("operator state omits raw user ids", status == 200 and probe not in json.dumps(full), f"status={status}")
+    status, rep = request(SIM + "/replay", headers=sim_op, authenticated=False)
+    check("operator replay report available", status == 200 and rep.get("digest") and rep.get("journal") is not None, f"status={status}")
 
 # Health, schema, and dependency API checks.
 for path in ("/health", "/api/simulation/health", "/api/monitoring/health", "/api/colony/health"):

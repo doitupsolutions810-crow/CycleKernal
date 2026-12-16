@@ -9,6 +9,7 @@ services:
     environment:
       FLASK_ENV: production
       PYTHONUNBUFFERED: "1"
+      CK_SIM_OPERATOR_TOKEN: ${CK_SIM_OPERATOR_TOKEN:-}
     expose: ["5000"]
     volumes:
       - simulation-logs:/app/logs
@@ -49,12 +50,17 @@ services:
   cognitive-bridge:
     image: cyclekernel-bridge:latest
     build:
-      context: ./master/src
-      dockerfile: bridge/Dockerfile
+      context: .
+      dockerfile: master/src/bridge/Dockerfile
     environment:
-      PYTHONPATH: /app:/app/src
       BRIDGE_USE_NS: "1"
+      CK_SYNTHETIC: "1"
+      CK_GENOME_TOKEN: ${CK_GENOME_TOKEN:-}
+      CK_EVENTS_TOKEN: ${CK_EVENTS_TOKEN:-}
+      CK_FUSION_TOKEN: ${CK_FUSION_TOKEN:-}
     expose: ["8090"]
+    volumes:
+      - bridge-events:/var/lib/cyclekernel
     networks: [app]
     restart: unless-stopped
     healthcheck:
@@ -153,6 +159,7 @@ services:
       BRIDGE_URL: http://cognitive-bridge:8090
       CHAT_URL: http://chat:8300
       CK_ARTIFACT_ROOT: /artifacts
+      CK_GENOME_TOKEN: ${CK_GENOME_TOKEN:-}
       PYTHONPATH: /app/src
     expose: ["8500"]
     volumes:
@@ -265,4 +272,5 @@ volumes:
   grafana-data:
   ck-artifacts:
   colony-data:
+  bridge-events:
   simulation-logs:

@@ -32,7 +32,7 @@ jobs:
             context: ./backend
             dockerfile: ./backend/Dockerfile.mon
           - image: bridge
-            context: ./master/src
+            context: .
             dockerfile: ./master/src/bridge/Dockerfile
           - image: terminal
             context: ./master/src/terminal
@@ -64,6 +64,8 @@ jobs:
           file: ${{ matrix.dockerfile }}
           platforms: linux/amd64,linux/arm64
           push: true
+          # Every build is addressable by commit SHA (used to pin Swarm releases).
+          # :latest moves only on main so branch builds can never overwrite it.
           tags: |
             ghcr.io/${{ github.repository_owner }}/cyclekernel-${{ matrix.image }}:${{ github.sha }}
-            ghcr.io/${{ github.repository_owner }}/cyclekernel-${{ matrix.image }}:latest
+            ${{ github.ref == 'refs/heads/main' && format('ghcr.io/{0}/cyclekernel-{1}:latest', github.repository_owner, matrix.image) || '' }}

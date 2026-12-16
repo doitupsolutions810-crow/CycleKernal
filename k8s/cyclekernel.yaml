@@ -19,6 +19,7 @@ data:
   CK_COLONY_DATA: /data
   PYTHONPATH: /app:/app/src
   BRIDGE_USE_NS: "1"
+  CK_SYNTHETIC: "1"
 ---
 apiVersion: v1
 kind: PersistentVolumeClaim
@@ -126,6 +127,12 @@ spec:
         - name: simulation
           image: cyclekernel-simulation:latest
           imagePullPolicy: IfNotPresent
+          env:
+            - name: CK_SIM_OPERATOR_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: cyclekernel-secrets
+                  key: CK_SIM_OPERATOR_TOKEN
           ports: [{name: http, containerPort: 5000}]
           readinessProbe: {httpGet: {path: /health, port: http}}
           livenessProbe: {httpGet: {path: /health, port: http}}
@@ -150,6 +157,12 @@ spec:
         - name: cognitive-bridge
           image: cyclekernel-bridge:latest
           imagePullPolicy: IfNotPresent
+          env:
+            - name: CK_GENOME_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: cyclekernel-secrets
+                  key: CK_GENOME_TOKEN
           envFrom: [{configMapRef: {name: cyclekernel-config}}]
           ports: [{name: http, containerPort: 8090}]
           readinessProbe: {httpGet: {path: /health, port: http}}
@@ -290,6 +303,12 @@ spec:
         - name: colony
           image: cyclekernel-colony:latest
           imagePullPolicy: IfNotPresent
+          env:
+            - name: CK_GENOME_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: cyclekernel-secrets
+                  key: CK_GENOME_TOKEN
           envFrom: [{configMapRef: {name: cyclekernel-config}}]
           ports: [{name: http, containerPort: 8500}]
           volumeMounts:
