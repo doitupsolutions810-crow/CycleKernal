@@ -107,6 +107,27 @@ jobs:
             done
           done
           python3 scripts/dependency_outage_test.py http://127.0.0.1:8080 recovered
+      - name: Verify the frontend survives a missing backend DNS record and recovers
+        shell: bash
+        run: |
+          set -euo pipefail
+          trap 'docker compose start colony >/dev/null || true' EXIT
+          docker compose stop colony
+          docker compose up -d --no-deps --force-recreate frontend
+          for attempt in {1..30}; do
+            [[ "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/health)" == 200 ]] && break
+            [[ "$attempt" -lt 30 ]] || { docker compose logs frontend; echo "frontend did not start with colony absent"; exit 1; }
+            sleep 2
+          done
+          [[ "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/api/chat/health)" == 200 ]]
+          [[ "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/api/colony/health)" == 502 ]]
+          docker compose up -d --no-deps colony
+          for attempt in {1..40}; do
+            [[ "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/api/colony/health)" == 200 ]] && exit 0
+            sleep 3
+          done
+          docker compose logs colony frontend
+          echo "colony route did not recover without restarting the frontend"; exit 1
       - name: Verify eight release image manifests (amd64 + arm64)
         env:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}

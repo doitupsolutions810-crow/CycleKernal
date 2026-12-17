@@ -450,6 +450,8 @@ spec:
         - name: frontend
           image: cyclekernel-frontend:latest
           imagePullPolicy: IfNotPresent
+          env:
+            - {name: CK_DNS_SUFFIX, value: ".cyclekernel.svc.cluster.local"}
           ports: [{name: http, containerPort: 80}]
           readinessProbe: {httpGet: {path: /health, port: http}}
           livenessProbe: {httpGet: {path: /health, port: http}}
