@@ -1,0 +1,12 @@
+# Opt-in: publish the CognitiveBridge on the host loopback so an external producer
+# (for example avrone-daemon with CK_BASE=http://127.0.0.1:8090) can POST /v1/events.
+#
+#   docker compose -f docker-compose.yml -f docker-compose.fusion.yml up -d cognitive-bridge
+#
+# Loopback only. The intake stays closed (403) until CK_FUSION_TOKEN or CK_EVENTS_TOKEN is set
+# in .env. To accept events from another host, put an authenticating TLS proxy in front of it
+# rather than changing this binding.
+services:
+  cognitive-bridge:
+    ports:
+      - "127.0.0.1:8090:8090"
