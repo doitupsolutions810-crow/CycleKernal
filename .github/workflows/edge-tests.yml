@@ -24,6 +24,8 @@ jobs:
       CK_TOOL_APPROVAL_TOKEN: ci-only-tool-approval-token-do-not-use-in-production
       CK_TOOL_EXECUTION_TOKEN: ci-only-distinct-execution-token-not-for-production
       CK_TERMINAL_SERVICE_TOKEN: ci-only-third-terminal-service-secret
+      CK_SIM_OPERATOR_TOKEN: ci-only-simulation-operator-token-not-for-production
+      CK_GENOME_TOKEN: ci-only-genome-token-not-for-production
     steps:
       - uses: actions/checkout@v4
       - name: Start the Compose test stack
@@ -107,11 +109,14 @@ jobs:
           python3 scripts/dependency_outage_test.py http://127.0.0.1:8080 recovered
       - name: Verify eight release image manifests (amd64 + arm64)
         env:
-          CYCLEKERNEL_IMAGE_TAG: 621175fd960590937e40dbf381a1d9b036618e0e
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         shell: bash
         run: |
           set -euo pipefail
+          # Verify exactly what `docker stack deploy` will pull: the pin in docker-stack.yml.
+          CYCLEKERNEL_IMAGE_TAG="$(sed -nE 's/.*CYCLEKERNEL_IMAGE_TAG:-([0-9a-f]{40}).*/\1/p' docker-stack.yml | head -1)"
+          [[ -n "$CYCLEKERNEL_IMAGE_TAG" ]] || { echo "no SHA pin found in docker-stack.yml"; exit 1; }
+          echo "stack pin: $CYCLEKERNEL_IMAGE_TAG"
           echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           ok=0
           for service in frontend simulation monitoring bridge terminal orchestrator chat colony; do
