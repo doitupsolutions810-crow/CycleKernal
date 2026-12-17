@@ -46,6 +46,17 @@ while :; do
   sleep 5
 done
 
+# Replica counts alone hide a paused or rolled-back rolling update; check each service's status.
+bad=0
+for svc in $(docker stack services "$STACK" --format '{{.Name}}'); do
+  state=$(docker service inspect "$svc" --format '{{if .UpdateStatus}}{{.UpdateStatus.State}}{{end}}')
+  case "$state" in
+    paused|rollback_started|rollback_paused|rollback_completed)
+      echo "UPDATE $state: $svc" >&2; bad=1 ;;
+  esac
+done
+[ "$bad" -eq 0 ] || { echo "One or more services did not finish updating cleanly." >&2; exit 5; }
+
 # Remove config generations no service references any more.
 for cfg in $(docker config ls --format '{{.Name}}' | grep "^${STACK}_.*-config-" || true); do
   docker config rm "$cfg" >/dev/null 2>&1 && echo "pruned   $cfg" || true
