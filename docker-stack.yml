@@ -4,7 +4,7 @@ version: "3.9"
 # Release: set CYCLEKERNEL_IMAGE_TAG=<full commit sha> (a single variable pins every service).
 services:
   frontend:
-    image: ghcr.io/doitupsolutions810-crow/cyclekernel-frontend:${CYCLEKERNEL_IMAGE_TAG:-449f42ff4710ff4c5aa88b1ca034a88fcd219de0}
+    image: ghcr.io/doitupsolutions810-crow/cyclekernel-frontend:${CYCLEKERNEL_IMAGE_TAG:-85ceb0667147321d958d39bea3907c5351bdb964}
     configs:
       - source: nginx-config
         target: /etc/nginx/templates/default.conf.template
@@ -20,7 +20,7 @@ services:
       update_config: {parallelism: 1, order: start-first}
 
   simulation:
-    image: ghcr.io/doitupsolutions810-crow/cyclekernel-simulation:${CYCLEKERNEL_IMAGE_TAG:-449f42ff4710ff4c5aa88b1ca034a88fcd219de0}
+    image: ghcr.io/doitupsolutions810-crow/cyclekernel-simulation:${CYCLEKERNEL_IMAGE_TAG:-85ceb0667147321d958d39bea3907c5351bdb964}
     environment:
       CK_SIM_OPERATOR_TOKEN: ${CK_SIM_OPERATOR_TOKEN:?Set CK_SIM_OPERATOR_TOKEN}
     networks: [app]
@@ -29,7 +29,7 @@ services:
       restart_policy: {condition: on-failure}
 
   monitoring:
-    image: ghcr.io/doitupsolutions810-crow/cyclekernel-monitoring:${CYCLEKERNEL_IMAGE_TAG:-449f42ff4710ff4c5aa88b1ca034a88fcd219de0}
+    image: ghcr.io/doitupsolutions810-crow/cyclekernel-monitoring:${CYCLEKERNEL_IMAGE_TAG:-85ceb0667147321d958d39bea3907c5351bdb964}
     environment:
       NODE_ENV: production
       PORT: "3000"
@@ -43,7 +43,7 @@ services:
       restart_policy: {condition: on-failure}
 
   cognitive-bridge:
-    image: ghcr.io/doitupsolutions810-crow/cyclekernel-bridge:${CYCLEKERNEL_IMAGE_TAG:-449f42ff4710ff4c5aa88b1ca034a88fcd219de0}
+    image: ghcr.io/doitupsolutions810-crow/cyclekernel-bridge:${CYCLEKERNEL_IMAGE_TAG:-85ceb0667147321d958d39bea3907c5351bdb964}
     environment:
       BRIDGE_USE_NS: "1"
       CK_SYNTHETIC: "1"
@@ -58,7 +58,7 @@ services:
       restart_policy: {condition: on-failure}
 
   terminal-runtime:
-    image: ghcr.io/doitupsolutions810-crow/cyclekernel-terminal:${CYCLEKERNEL_IMAGE_TAG:-449f42ff4710ff4c5aa88b1ca034a88fcd219de0}
+    image: ghcr.io/doitupsolutions810-crow/cyclekernel-terminal:${CYCLEKERNEL_IMAGE_TAG:-85ceb0667147321d958d39bea3907c5351bdb964}
     environment:
       ARTIFACT_ROOT: /artifacts
       CK_TERMINAL_SERVICE_TOKEN: ${CK_TERMINAL_SERVICE_TOKEN:?Set CK_TERMINAL_SERVICE_TOKEN}
@@ -72,7 +72,7 @@ services:
         constraints: [node.role == manager]
 
   orchestrator:
-    image: ghcr.io/doitupsolutions810-crow/cyclekernel-orchestrator:${CYCLEKERNEL_IMAGE_TAG:-449f42ff4710ff4c5aa88b1ca034a88fcd219de0}
+    image: ghcr.io/doitupsolutions810-crow/cyclekernel-orchestrator:${CYCLEKERNEL_IMAGE_TAG:-85ceb0667147321d958d39bea3907c5351bdb964}
     environment:
       BRIDGE_URL: http://cognitive-bridge:8090
       TERMINAL_URL: http://terminal-runtime:8200
@@ -89,7 +89,7 @@ services:
       restart_policy: {condition: on-failure}
 
   chat:
-    image: ghcr.io/doitupsolutions810-crow/cyclekernel-chat:${CYCLEKERNEL_IMAGE_TAG:-449f42ff4710ff4c5aa88b1ca034a88fcd219de0}
+    image: ghcr.io/doitupsolutions810-crow/cyclekernel-chat:${CYCLEKERNEL_IMAGE_TAG:-85ceb0667147321d958d39bea3907c5351bdb964}
     environment:
       BRIDGE_URL: http://cognitive-bridge:8090
       ORCH_URL: http://orchestrator:8100
@@ -106,7 +106,7 @@ services:
       restart_policy: {condition: on-failure}
 
   colony:
-    image: ghcr.io/doitupsolutions810-crow/cyclekernel-colony:${CYCLEKERNEL_IMAGE_TAG:-449f42ff4710ff4c5aa88b1ca034a88fcd219de0}
+    image: ghcr.io/doitupsolutions810-crow/cyclekernel-colony:${CYCLEKERNEL_IMAGE_TAG:-85ceb0667147321d958d39bea3907c5351bdb964}
     environment:
       BRIDGE_URL: http://cognitive-bridge:8090
       CHAT_URL: http://chat:8300
