@@ -352,6 +352,12 @@ spec:
                   key: MONGO_INITDB_ROOT_PASSWORD
             - name: MONGODB_URI
               value: mongodb://$(MONGO_INITDB_ROOT_USERNAME):$(MONGO_INITDB_ROOT_PASSWORD)@mongodb:27017/cyclekernel?authSource=admin
+            # One operator credential covers the simulation controls and the private monitoring API.
+            - name: CK_API_ADMIN_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: cyclekernel-secrets
+                  key: CK_SIM_OPERATOR_TOKEN
           ports: [{name: http, containerPort: 3000}]
           readinessProbe: {httpGet: {path: /health, port: http}}
           livenessProbe: {httpGet: {path: /health, port: http}}

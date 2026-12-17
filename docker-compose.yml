@@ -32,6 +32,8 @@ services:
       PORT: "3000"
       MONGODB_URI: mongodb://cyclekernel:${MONGO_INITDB_ROOT_PASSWORD:?Set MONGO_INITDB_ROOT_PASSWORD in .env}@mongodb:27017/cyclekernel?authSource=admin
       REDIS_URL: redis://redis:6379
+      # One operator credential covers the simulation controls and the private monitoring API.
+      CK_API_ADMIN_TOKEN: ${CK_API_ADMIN_TOKEN:-${CK_SIM_OPERATOR_TOKEN:-}}
     expose: ["3000"]
     depends_on:
       mongodb:

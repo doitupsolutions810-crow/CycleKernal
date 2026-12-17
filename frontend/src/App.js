@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { io } from 'socket.io-client';
 import axios from 'axios';
 import {
@@ -26,6 +26,11 @@ function App() {
   const [chatSending, setChatSending] = useState(false);
   // Operator token for simulation control. Held in memory only: never persisted or logged.
   const [operatorToken, setOperatorToken] = useState('');
+  // The monitoring API is private; send the operator token when one has been entered.
+  const operatorHeaders = useMemo(
+    () => (operatorToken ? { Authorization: `Bearer ${operatorToken}` } : {}),
+    [operatorToken]
+  );
 
   // Initialize socket connection
   useEffect(() => {
@@ -77,7 +82,7 @@ function App() {
   useEffect(() => {
     const fetchDashboard = async () => {
       try {
-        const response = await axios.get(`${MONITORING_URL}/api/analytics/dashboard`);
+        const response = await axios.get(`${MONITORING_URL}/api/analytics/dashboard`, { headers: operatorHeaders });
         setDashboardData(response.data.data);
       } catch (error) {
         console.error('Error fetching dashboard:', error);
@@ -87,13 +92,13 @@ function App() {
     fetchDashboard();
     const interval = setInterval(fetchDashboard, 10000);
     return () => clearInterval(interval);
-  }, []);
+  }, [operatorHeaders]);
 
   // Fetch active users
   useEffect(() => {
     const fetchActiveUsers = async () => {
       try {
-        const response = await axios.get(`${MONITORING_URL}/api/users/active`);
+        const response = await axios.get(`${MONITORING_URL}/api/users/active`, { headers: operatorHeaders });
         setActiveUsers(response.data.activeUsers);
       } catch (error) {
         console.error('Error fetching active users:', error);
@@ -103,7 +108,7 @@ function App() {
     fetchActiveUsers();
     const interval = setInterval(fetchActiveUsers, 30000);
     return () => clearInterval(interval);
-  }, []);
+  }, [operatorHeaders]);
 
   const addEvent = (event) => {
     setEvents(prev => [event, ...prev].slice(0, 50));
