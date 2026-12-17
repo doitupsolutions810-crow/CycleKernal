@@ -21,5 +21,5 @@ def test_intake_tokens_are_empty_in_examples(name):
 
 def test_fusion_override_publishes_loopback_only():
     text = (ROOT / "docker-compose.fusion.yml").read_text()
-    assert '"127.0.0.1:8090:8090"' in text
+    assert '"127.0.0.1:${CK_BRIDGE_HOST_PORT:-8090}:8090"' in text
     assert "0.0.0.0" not in text
