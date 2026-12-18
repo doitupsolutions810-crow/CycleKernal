@@ -28,6 +28,13 @@ jobs:
       CK_GENOME_TOKEN: ci-only-genome-token-not-for-production
     steps:
       - uses: actions/checkout@v4
+      - name: Python contract tests and Node API tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m pip install --quiet pytest httpx fastapi 'uvicorn[standard]' websockets flask flask-socketio flask-cors numpy prometheus-client
+          python3 -m pytest tests -q
+          (cd backend && node --test private_api_auth.test.js test_chat_save_idempotency.js)
       - name: Start the Compose test stack
         run: docker compose up --pull always -d --build
       - name: Wait for services
