@@ -161,6 +161,12 @@ if sim_token:
     check("operator interactions not visible publicly", probe not in json.dumps(public) and "user_" not in json.dumps(public), "leak")
     status, full = request(SIM + "/state", headers=sim_op, authenticated=False)
     check("operator state omits raw user ids", status == 200 and probe not in json.dumps(full), f"status={status}")
+    status, _ = request(SIM + "/api/v1/scale/state", authenticated=False)
+    check("unauthorized Great Scale state blocked", status == 401, f"status={status}")
+    status, scale = request(SIM + "/api/v1/scale/state", headers=sim_op, authenticated=False)
+    check("operator reads Great Scale descent state",
+          status == 200 and scale.get("schema") == "great-scale.descent/v0.4.2" and scale.get("cycle_count") == scale.get("t"),
+          f"status={status}")
     status, rep = request(SIM + "/replay", headers=sim_op, authenticated=False)
     check("operator replay report available", status == 200 and rep.get("digest") and rep.get("journal") is not None, f"status={status}")
 

@@ -34,12 +34,13 @@ from flask_cors import CORS
 from flask_socketio import SocketIO, emit
 from prometheus_client import CONTENT_TYPE_LATEST, Counter, Gauge, Histogram, generate_latest
 
+from descent_engine import DescentEngine, entropy_with_stress
 from ns_fusion import colony_genome, fuse_mood, genome_id, ns_fitness, promote_decision
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
-MODEL_VERSION = "2"
+MODEL_VERSION = "3"  # 3: Great Scale descent stress feeds neural entropy
 
 
 def _env_int(name, default, low, high):
@@ -68,6 +69,9 @@ total_compute = Gauge("total_compute", "Total compute resources")
 chat_interactions = Counter("chat_interactions_total", "Total chat interactions processed")
 simulation_duration = Histogram("simulation_cycle_duration_seconds", "Time taken for simulation cycles")
 promoted_colonists = Gauge("promoted_colonists", "Civilizations promoted by fused NS mood")
+great_scale_descent_ticks = Counter("great_scale_descent_ticks_total", "Great Scale descent ticks executed")
+great_scale_descent_residual = Gauge("great_scale_descent_stress_residual", "Current Great Scale stress residual", ["universe_id"])
+great_scale_descent_x = Gauge("great_scale_descent_x", "Current Great Scale descent coordinate", ["universe_id"])
 rejected_requests = Counter("simulation_rejected_requests_total", "Requests refused by auth or bounds", ["reason"])
 
 app = Flask(__name__)
@@ -131,6 +135,8 @@ class Universe:
         self.myths = {}
         self.cycle_count = 0
         self.promote_log = []
+        # One deterministic Great Scale tick per cycle; its stress residual raises neural entropy.
+        self.descent_engine = DescentEngine(start=1.0, k=0.5)
 
     def add_civilization(self, civ_id):
         if civ_id in self.civilizations:
@@ -175,6 +181,11 @@ class Universe:
 
     def simulate_cycle(self):
         self.cycle_count += 1
+        descent = self.descent_engine.tick()
+        residual = descent["residual"]
+        great_scale_descent_ticks.inc()
+        great_scale_descent_residual.labels(universe_id=self.id).set(residual)
+        great_scale_descent_x.labels(universe_id=self.id).set(descent["x"])
         live = [c for c in self.civilizations.values() if c["state"] in ("active", "promoted")]
         drifts = _rng(self.seed, "cycle", self.id, self.cycle_count).uniform(-0.01, 0.01, size=len(live))
         for civ, drift in zip(live, drifts):
@@ -189,11 +200,15 @@ class Universe:
                 mood = "survival"
             elif civ["belief"]["truth"] > 0.62:
                 mood = "convergent"
+            entropy = entropy_with_stress(0.15 + (0.5 if mood == "survival" else 0.0), residual)
+            civ["stress_residual"] = round(residual, 8)
+            civ["stress_residual_normalized"] = round(residual / 7.0, 8)
+            civ["neural_entropy_used"] = round(entropy, 8)
             fit = ns_fitness(
                 belief=civ["belief"],
                 resources=civ["resources"],
                 core=civ["belief"]["truth"],
-                entropy=0.15 + (0.5 if mood == "survival" else 0.0),
+                entropy=entropy,
                 coupling=0.08 if mood == "convergent" else 0.02,
             )
             fused = fuse_mood(fit, mood)
@@ -210,6 +225,9 @@ class Universe:
                 civ["state"] = "active"
                 self._log_promotion(civ["id"], "demote", decision["fused"])
         logger.debug("Completed cycle %s for universe %s", self.cycle_count, self.id)
+
+    def descent_snapshot(self, running=False):
+        return self.descent_engine.snapshot(running=running)
 
     def _log_promotion(self, civ_id, action, fused):
         self.promote_log.append({"civ_id": civ_id, "action": action, "fused": fused, "cycle": self.cycle_count})
@@ -283,6 +301,7 @@ class CycleKernel:
                     "factions": dict(u.factions),
                     "cycle_count": u.cycle_count,
                     "colony": u.colony_snapshot(include_private=operator),
+                    "descent": u.descent_snapshot(running=self.running),
                 }
             return {
                 "universes": universes,
@@ -303,6 +322,7 @@ class CycleKernel:
                 "universes": {
                     uid: {
                         "cycle": u.cycle_count,
+                        "descent": {"t": u.descent_engine.t, "x": r(u.descent_engine.x)},
                         "civs": {
                             cid: {
                                 "faction": c["faction"],
@@ -511,6 +531,40 @@ def colony():
 def simulate(cycles):
     kernel.run_simulation(cycles)
     return jsonify({"status": "success", "cycles": cycles, "colony": kernel.colony()})
+
+
+def _scale_access_valid(candidate):
+    """Operator token, or the separate read-only SCALE_API_TOKEN."""
+    if _token_valid(candidate):
+        return True
+    scale_token = os.environ.get("SCALE_API_TOKEN", "")
+    if not scale_token or not candidate:
+        return False
+    return hmac.compare_digest(
+        hashlib.sha256(candidate.encode()).digest(), hashlib.sha256(scale_token.encode()).digest()
+    )
+
+
+@app.route("/api/v1/scale/state", methods=["GET"])
+def get_scale_state():
+    """Read-only Great Scale snapshot. Fails closed (503) unless a token is configured."""
+    if not OPERATOR_TOKEN and not os.environ.get("SCALE_API_TOKEN", ""):
+        rejected_requests.labels("scale_disabled").inc()
+        return jsonify({"status": "unavailable", "error": "no token is configured for this endpoint"}), 503
+    if not _scale_access_valid(_bearer_token(request.headers.get("Authorization", ""))):
+        rejected_requests.labels("unauthorized").inc()
+        return jsonify({"status": "unauthorized"}), 401, {"WWW-Authenticate": "Bearer"}
+    with kernel.lock:
+        universe = kernel.universes.get("U1") or next(iter(kernel.universes.values()), None)
+        if universe is None:
+            return jsonify({"status": "unavailable", "error": "no universe exists"}), 503
+        snapshot = universe.descent_snapshot(running=kernel.running)
+        return jsonify({
+            **snapshot,
+            "universe_id": universe.id,
+            "cycle_count": universe.cycle_count,
+            "stress_residual_normalized": snapshot["residualNormalized"],
+        })
 
 
 @app.route("/replay", methods=["GET"])

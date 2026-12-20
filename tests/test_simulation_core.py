@@ -282,3 +282,79 @@ def test_debug_mode_not_enabled():
 def test_no_cross_origin_by_default(client):
     r = client.get("/health", headers={"Origin": "https://evil.example"})
     assert "Access-Control-Allow-Origin" not in r.headers
+
+
+# ----------------------------------------------------------------------------- Great Scale descent
+
+def test_one_descent_tick_per_cycle_and_entropy_is_bounded(sim):
+    kernel, _ = sim.new_runtime(7)
+    u1 = kernel.universes["U1"]
+    kernel.run_simulation(3)
+    assert u1.descent_engine.t == 3 == u1.cycle_count
+    civ = next(iter(u1.civilizations.values()))
+    for key in ("stress_residual", "stress_residual_normalized", "neural_entropy_used"):
+        assert key in civ
+    assert 0.0 <= civ["neural_entropy_used"] <= 1.0
+
+
+def test_descent_stress_raises_entropy_over_base(sim):
+    kernel, _ = sim.new_runtime(7)
+    kernel.run_simulation(1)
+    civ = kernel.universes["U1"].civilizations["civ_0"]
+    # first tick residual is 3.5 -> +0.35 * 0.5 on top of the 0.15 / 0.65 base
+    assert civ["neural_entropy_used"] >= 0.15 + 0.35 * 0.5 - 1e-6
+
+
+def test_descent_state_is_part_of_digest_and_replay(client, sim):
+    interact(client, "alice")
+    client.post("/simulate/12", headers=AUTH)
+    report = client.get("/replay", headers=AUTH).get_json()
+    assert sim.replay(report) == report["digest"]
+    k1, _ = sim.new_runtime(3)
+    k2, _ = sim.new_runtime(3)
+    k1.run_simulation(2)
+    k2.run_simulation(2)
+    assert k1.state_digest() == k2.state_digest()
+    k2.universes["U1"].descent_engine.x += 0.5  # corrupt only the descent coordinate
+    assert k1.state_digest() != k2.state_digest()
+
+
+def test_public_state_exposes_descent_snapshot(client):
+    client.post("/simulate/1", headers=AUTH)
+    body = client.get("/state").get_json()
+    assert body["universes"]["U1"]["descent"]["schema"] == "great-scale.descent/v0.4.2"
+    assert body["model_version"] == "3"
+
+
+def test_scale_state_fails_closed_when_nothing_configured(monkeypatch):
+    sim = load(monkeypatch, token="")
+    monkeypatch.delenv("SCALE_API_TOKEN", raising=False)
+    assert sim.app.test_client().get("/api/v1/scale/state").status_code == 503
+
+
+def test_scale_state_auth_matrix(monkeypatch):
+    sim = load(monkeypatch)
+    monkeypatch.setenv("SCALE_API_TOKEN", "read-only-scale-token")
+    c = sim.app.test_client()
+    path = "/api/v1/scale/state"
+    assert c.get(path).status_code == 401
+    assert c.get(path, headers={"Authorization": "Bearer wrong"}).status_code == 401
+    assert c.get(path, headers={"Authorization": "read-only-scale-token"}).status_code == 401
+    for header in ({"Authorization": "Bearer read-only-scale-token"}, AUTH):
+        r = c.get(path, headers=header)
+        assert r.status_code == 200
+        body = r.get_json()
+        assert body["schema"] == "great-scale.descent/v0.4.2"
+        assert body["universe_id"] == "U1" and body["cycle_count"] == body["t"]
+
+
+def test_scale_token_is_read_only(monkeypatch):
+    sim = load(monkeypatch)
+    monkeypatch.setenv("SCALE_API_TOKEN", "read-only-scale-token")
+    c = sim.app.test_client()
+    bad = {"Authorization": "Bearer read-only-scale-token"}
+    assert c.post("/simulate/1", headers=bad).status_code == 401
+    assert c.post("/chat/interact", json={"user_id": "a"}, headers=bad).status_code == 401
+    assert c.get("/replay", headers=bad).status_code == 401
+    state = c.get("/state", headers=bad).get_json()
+    assert state["audit_logs"] == []  # not treated as operator
