@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { io } from 'socket.io-client';
 import axios from 'axios';
 import {
@@ -8,8 +8,8 @@ import {
 import './App.css';
 import ColonyHud from './ColonyHud';
 
-const SIMULATION_URL = process.env.REACT_APP_SIMULATION_URL || 'http://localhost:5000';
-const MONITORING_URL = process.env.REACT_APP_MONITORING_URL || 'http://localhost:3000';
+const SIMULATION_URL = process.env.REACT_APP_SIMULATION_URL || '/api/simulation';
+const MONITORING_URL = process.env.REACT_APP_MONITORING_URL || '/api/monitoring';
 
 const COLORS = ['#0088FE', '#00C49F', '#FFBB28', '#FF8042', '#8884D8'];
 
@@ -21,10 +21,20 @@ function App() {
   const [metrics, setMetrics] = useState([]);
   const [activeUsers, setActiveUsers] = useState(0);
   const [dashboardData, setDashboardData] = useState(null);
+  const [chatMessage, setChatMessage] = useState('');
+  const [chatReply, setChatReply] = useState('');
+  const [chatSending, setChatSending] = useState(false);
+  // Operator token for simulation control. Held in memory only: never persisted or logged.
+  const [operatorToken, setOperatorToken] = useState('');
+  // The monitoring API is private; send the operator token when one has been entered.
+  const operatorHeaders = useMemo(
+    () => (operatorToken ? { Authorization: `Bearer ${operatorToken}` } : {}),
+    [operatorToken]
+  );
 
   // Initialize socket connection
   useEffect(() => {
-    const newSocket = io(SIMULATION_URL);
+    const newSocket = io({ path: '/socket.io' });
     
     newSocket.on('connect', () => {
       console.log('Connected to simulation server');
@@ -72,7 +82,7 @@ function App() {
   useEffect(() => {
     const fetchDashboard = async () => {
       try {
-        const response = await axios.get(`${MONITORING_URL}/api/analytics/dashboard`);
+        const response = await axios.get(`${MONITORING_URL}/api/analytics/dashboard`, { headers: operatorHeaders });
         setDashboardData(response.data.data);
       } catch (error) {
         console.error('Error fetching dashboard:', error);
@@ -82,13 +92,13 @@ function App() {
     fetchDashboard();
     const interval = setInterval(fetchDashboard, 10000);
     return () => clearInterval(interval);
-  }, []);
+  }, [operatorHeaders]);
 
   // Fetch active users
   useEffect(() => {
     const fetchActiveUsers = async () => {
       try {
-        const response = await axios.get(`${MONITORING_URL}/api/users/active`);
+        const response = await axios.get(`${MONITORING_URL}/api/users/active`, { headers: operatorHeaders });
         setActiveUsers(response.data.activeUsers);
       } catch (error) {
         console.error('Error fetching active users:', error);
@@ -98,7 +108,7 @@ function App() {
     fetchActiveUsers();
     const interval = setInterval(fetchActiveUsers, 30000);
     return () => clearInterval(interval);
-  }, []);
+  }, [operatorHeaders]);
 
   const addEvent = (event) => {
     setEvents(prev => [event, ...prev].slice(0, 50));
@@ -135,22 +145,45 @@ function App() {
 
   const startSimulation = () => {
     if (socket) {
-      socket.emit('start_simulation');
+      socket.emit('start_simulation', { token: operatorToken });
     }
   };
 
   const stopSimulation = () => {
     if (socket) {
-      socket.emit('stop_simulation');
+      socket.emit('stop_simulation', { token: operatorToken });
     }
   };
 
   const runCycles = async (cycles) => {
     try {
-      await axios.post(`${SIMULATION_URL}/simulate/${cycles}`);
+      await axios.post(`${SIMULATION_URL}/simulate/${cycles}`, null, {
+        headers: { Authorization: `Bearer ${operatorToken}` },
+      });
       addEvent({ type: 'info', message: `Ran ${cycles} simulation cycles`, timestamp: new Date() });
     } catch (error) {
-      console.error('Error running cycles:', error);
+      const denied = error.response?.status === 401 || error.response?.status === 503;
+      addEvent({
+        type: 'error',
+        message: denied ? 'Operator token required to run cycles' : `Could not run cycles (${error.response?.status || error.message})`,
+        timestamp: new Date(),
+      });
+    }
+  };
+
+  const sendChatMessage = async (event) => {
+    event.preventDefault();
+    const message = chatMessage.trim();
+    if (!message || chatSending) return;
+    setChatSending(true);
+    try {
+      const response = await axios.post('/api/chat/v1/chat', { message });
+      setChatReply(response.data.reply || '');
+      setChatMessage('');
+    } catch (error) {
+      setChatReply(error.response?.data?.detail || error.message || 'Chat request failed');
+    } finally {
+      setChatSending(false);
     }
   };
 
@@ -173,11 +206,35 @@ function App() {
       </header>
 
       <div className="controls">
+        <input
+          type="password"
+          autoComplete="off"
+          placeholder="Operator token"
+          aria-label="Operator token"
+          value={operatorToken}
+          onChange={(e) => setOperatorToken(e.target.value)}
+        />
         <button onClick={startSimulation} disabled={!connected}>▶️ Start Simulation</button>
         <button onClick={stopSimulation} disabled={!connected}>⏸️ Stop Simulation</button>
         <button onClick={() => runCycles(10)} disabled={!connected}>⏭️ Run 10 Cycles</button>
         <button onClick={() => runCycles(100)} disabled={!connected}>⏭️ Run 100 Cycles</button>
       </div>
+
+      <section className="chat-panel">
+        <h2>CycleKernel Agent Chat</h2>
+        <form onSubmit={sendChatMessage}>
+          <input
+            aria-label="Message the agent"
+            value={chatMessage}
+            onChange={(event) => setChatMessage(event.target.value)}
+            placeholder="Ask the CycleKernel agents..."
+          />
+          <button type="submit" disabled={chatSending || !chatMessage.trim()}>
+            {chatSending ? 'Sending…' : 'Send'}
+          </button>
+        </form>
+        {chatReply && <pre role="status">{chatReply}</pre>}
+      </section>
 
       <div className="dashboard">
         <ColonyHud colony={simulationState?.colony} />
