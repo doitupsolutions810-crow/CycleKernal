@@ -1,6 +1,6 @@
 # CycleKernel - Integrated Monitoring Platform
 
-A powerful simulation and monitoring system that combines the **CycleKernel** simulation engine with **Grok Monitoring Platform** capabilities. This project enables real-time tracking of simulation health, memory evolution visualization, and persistent storage of chat history and simulation artifacts.
+A simulation and observability system that combines the **CycleKernel** simulation engine with an integrated monitoring stack. It provides real-time tracking of simulation health, memory evolution, persistent chat history, and simulation artifacts.
 
 ## 🌟 Features
 
@@ -353,7 +353,7 @@ This project is licensed under the MIT License.
 ## 🙏 Acknowledgments
 
 - **CycleKernel**: Original simulation engine concept
-- **Grok Monitoring Platform**: Monitoring stack inspiration
+- **Observability stack**: Metrics, dashboards, alerts, and event-stream monitoring
 - **Recharts**: React charting library
 - **Prometheus**: Metrics collection system
 - **Grafana**: Metrics visualization platform
