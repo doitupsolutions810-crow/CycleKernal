@@ -7,6 +7,7 @@ from ns_fusion import (
     apply_fusion,
     colony_genome,
     fuse_mood,
+    genome_id,
     ns_fitness,
     promote_decision,
 )
@@ -99,7 +100,7 @@ class FusionTests(unittest.TestCase):
         d = promote_decision(float("inf"))
         self.assertEqual(d["action"], "hold")
         self.assertEqual(d["fused"], 0.0)
-        d2 = promote_decision(float("-inf"))
+        d2 = promote_decision(float("-inf"), already_promoted=True)
         self.assertEqual(d2["action"], "demote")
         self.assertEqual(d2["fused"], 0.0)
 
@@ -121,10 +122,12 @@ class FusionTests(unittest.TestCase):
         self.assertEqual(d["action"], "promote")
         self.assertEqual(d["fused"], 1.0)
 
-    def test_mood_label_convergent_at_0_7(self):
+    def test_default_resource_prior_keeps_unsubstantiated_convergence_below_gate(self):
+        # Core/entropy/coupling alone do not establish high symbolic fitness:
+        # the runtime's conservative default resource prior remains material.
         r = apply_fusion("neutral", {"Core": 0.95, "L5": 0.05, "L2": 0.15})
-        self.assertGreaterEqual(r["mood_dot"], 0.7)
-        self.assertEqual(r["mood"], "convergent")
+        self.assertAlmostEqual(r["mood_dot"], 0.5828, places=4)
+        self.assertEqual(r["mood"], "neutral")
 
     def test_mood_label_survival_below_0_3(self):
         r = apply_fusion("neutral", {"Core": 0.05, "L5": 0.9, "L2": 0.0})
@@ -196,6 +199,7 @@ class FusionTests(unittest.TestCase):
         r1 = apply_fusion("🚀 convergent ☾", {"Core": 0.8, "L5": 0.1, "L2": 0.1})
         r2 = apply_fusion("neutral", {"Core": 0.8, "L5": 0.1, "L2": 0.1})
         self.assertEqual(r1["mood"], r2["mood"])
+        self.assertEqual(r1["mood"], "neutral")
         self.assertFalse(math.isnan(r1["mood_dot"]))
         r3 = fuse_mood(0.9, "✨ sparkle ✨")
         self.assertEqual(r3, fuse_mood(0.9, "neutral"))
@@ -236,8 +240,9 @@ class FusionTests(unittest.TestCase):
         self.assertAlmostEqual(lo, -0.5)
         hi2 = fuse_mood(1.0, alpha=-1.0, beta=2.0)
         lo2 = fuse_mood(0.0, alpha=-1.0, beta=2.0)
-        self.assertAlmostEqual(hi2, 1.0)
-        self.assertAlmostEqual(lo2, 2.0)
+        # -1 * ns_fit + 2 * neutral_mood_score (.5) => 0 and 1.
+        self.assertAlmostEqual(hi2, 0.0)
+        self.assertAlmostEqual(lo2, 1.0)
 
     def test_extremely_long_seed_string(self):
         from ns_fusion import genome_id
@@ -257,6 +262,7 @@ class FusionTests(unittest.TestCase):
         self.assertEqual(mood_score("\tsurvival\n"), 0.15)
         r = apply_fusion(" neutral ", {"Core": 0.8, "L5": 0.1, "L2": 0.1})
         self.assertEqual(r["mood"], " neutral ")
+        self.assertEqual(apply_fusion(7, {"Core": 0.5})["mood"], "neutral")
         self.assertFalse(math.isnan(r["mood_dot"]))
         r_pad = fuse_mood(0.9, "  convergent  ")
         r_can = fuse_mood(0.9, "convergent")
@@ -266,6 +272,7 @@ class FusionTests(unittest.TestCase):
         from ns_fusion import mood_score
         self.assertEqual(mood_score(None), 0.50)
         self.assertEqual(mood_score(""), 0.50)
+        self.assertEqual(mood_score(7), 0.50)
 
     def test_genome_id_rejects_raw_bytes(self):
         from ns_fusion import genome_id
@@ -460,7 +467,9 @@ class FusionTests(unittest.TestCase):
             colony={"promoted": "3", "active": 2, "genome_id": "gn-str3"},
         )
         self.assertEqual(r["colony"]["promoted"], 3)
-        self.assertEqual(r["promote"]["action"], "promote")
+        # A nonzero promoted count denotes an existing promotion: hold above
+        # the demotion threshold rather than repeatedly emitting promote.
+        self.assertEqual(r["promote"]["action"], "hold")
 
     def test_colony_promoted_nan_defaults_zero(self):
         r = apply_fusion(

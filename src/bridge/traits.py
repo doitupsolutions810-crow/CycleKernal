@@ -6,7 +6,7 @@ NS fitness is fused into the live mood label before agents read it.
 
 from dataclasses import dataclass, field, asdict
 from typing import List, Dict
-from datetime import datetime
+from datetime import datetime, timezone
 
 try:
     from ns_fusion import apply_fusion
@@ -22,7 +22,7 @@ class CognitiveState:
     entropy: float = 0.0
     coupling: float = 0.0
     core: float = 0.5
-    timestamp: str = field(default_factory=lambda: datetime.utcnow().isoformat())
+    timestamp: str = field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
     explanation: str = "Baseline consciousness vector."
     ns_fitness: float = 0.0
     mood_dot: float = 0.5
