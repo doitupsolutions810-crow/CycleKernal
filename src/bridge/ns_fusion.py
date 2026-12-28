@@ -82,13 +82,20 @@ def ns_fitness(
     return _clip((symbolic * neural) ** 0.5)
 
 
-def mood_score(mood: str) -> float:
-    # Strip before lookup so padded labels from trait mappers still resolve.
-    return MOOD_SCORE.get((mood or "neutral").strip(), 0.5)
+def mood_score(mood: Any) -> float:
+    """Map a canonical mood to its score; malformed labels use neutral."""
+    label = mood.strip() if isinstance(mood, str) else "neutral"
+    return MOOD_SCORE.get(label or "neutral", MOOD_SCORE["neutral"])
 
 
-def fuse_mood(ns_fit: float, mood: str, alpha: float = ALPHA, beta: float = BETA) -> float:
-    return _clip(alpha * _clip(_safe_float(ns_fit)) + beta * mood_score(mood))
+def fuse_mood(ns_fit: float, mood: Any = "neutral",
+              alpha: float = ALPHA, beta: float = BETA) -> float:
+    """Return the weighted score before the caller applies the [0, 1] policy clamp.
+
+    Keeping this primitive unclipped makes coefficient experiments observable.
+    Runtime promotion paths clamp the resulting score before threshold checks.
+    """
+    return float(alpha) * _safe_float(ns_fit) + float(beta) * mood_score(mood)
 
 
 def genome_id(seed: str) -> str:
@@ -118,16 +125,20 @@ def apply_fusion(state_mood: str, metrics: Mapping[str, Any], colony: Optional[M
     entropy = _safe_float(metrics.get("L5", metrics.get("entropy", 0.0)))
     coupling = _safe_float(metrics.get("L2", metrics.get("coupling", 0.0)))
     fit = ns_fitness(core=core, entropy=entropy, coupling=coupling)
-    fused = fuse_mood(fit, state_mood)
+    mood_label = state_mood if isinstance(state_mood, str) else "neutral"
+    if mood_label.strip() not in MOOD_SCORE:
+        mood_label = "neutral"
+    fused = _clip(fuse_mood(fit, mood_label))
     colony = dict(colony or {})
     # FIX: pass the raw promoted flag. The prior conjunction with the promote
     # threshold made the demote branch unreachable for any previously promoted
     # colony whose fused score had fallen below DEMOTE_THRESHOLD.
-    decision = promote_decision(fused, already_promoted=bool(colony.get("promoted", 0)))
-    label = state_mood
-    if fused >= 0.7 and state_mood == "neutral":
+    decision = promote_decision(
+        fused, already_promoted=bool(_safe_int(colony.get("promoted", 0))))
+    label = mood_label
+    if fused >= 0.7 and mood_label.strip() == "neutral":
         label = "convergent"
-    elif fused < 0.3 and state_mood != "survival":
+    elif fused < 0.3 and mood_label.strip() != "survival":
         label = "survival"
     return {
         "ns_fitness": round(fit, 4),
